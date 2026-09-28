@@ -169,6 +169,10 @@
         <select id="f_tipo" required><option value="">Selecciona…</option></select>
       </div>
 
+      <div id="avisoAuto" class="msg msg-ok" style="display:none;font-weight:600;">
+        ✓ Conciliación no requiere autorización: la solicitud quedará <b>autorizada</b> al enviarse.
+      </div>
+
       <div class="field">
         <label>Motivo de solicitud <span class="req">*</span></label>
         <textarea id="f_motivo" required></textarea>
@@ -271,6 +275,8 @@ const OPCIONES_PLANTA = [
   'HI-LEX','OMNISOURCE','MONTE BLANCO','FHERER','LAZ BOY'
 ];
 const OPCIONES_TIPO = ['Conciliacion','Cargo Operador','Cargo Lipu','Falla Mecanica'];
+// Tipos que no requieren autorización (el status real lo decide el Apps Script)
+const TIPOS_AUTO = ['Conciliacion'];
 const OPCIONES_INPLANT = [
   'Ana Karen Aguilera','Estefanía Cuellar','Cyndi Rodriguez','Manuel Hernandez',
   'Adrian Morales','Sharon de la Rosa','Kelly Luna','Melissa Rodriguez',
@@ -296,6 +302,10 @@ function poblarSelect(id, opciones){
 }
 poblarSelect('f_planta', OPCIONES_PLANTA);
 poblarSelect('f_tipo', OPCIONES_TIPO);
+document.getElementById('f_tipo').addEventListener('change', function(){
+  const auto = TIPOS_AUTO.indexOf(this.value) !== -1;
+  document.getElementById('avisoAuto').style.display = auto ? 'block' : 'none';
+});
 poblarSelect('f_inplant', OPCIONES_INPLANT);
 
 if (!CONFIG.API_URL || CONFIG.API_URL.includes('PEGA_AQUI')){
@@ -389,9 +399,13 @@ async function enviarFormulario(){
     if (!result.ok) throw new Error(result.error || 'Error al guardar');
 
     mostrarFolio(result.folio || '');
+    const st = result.status || 'Pendiente';
+    const nota = (st === 'Autorizado')
+      ? 'No requiere autorización. Ya puedes descargar el comprobante desde la pestaña <b>Solicitudes</b>.'
+      : 'El comprobante podrá descargarse desde la pestaña <b>Solicitudes</b> una vez autorizada.';
     msgArea.innerHTML = '<div class="msg msg-ok">Solicitud enviada correctamente.<br>'
-      + 'No. de reporte: <b>'+escapeHtml(result.folio||'')+'</b> · Status: <b>Pendiente</b><br>'
-      + 'El comprobante podrá descargarse desde la pestaña <b>Solicitudes</b> una vez autorizada.</div>';
+      + 'No. de reporte: <b>'+escapeHtml(result.folio||'')+'</b> · Status: <b>'+escapeHtml(st)+'</b><br>'
+      + nota + '</div>';
 
     document.getElementById('taxiForm').reset();
     registrosCache = [];
