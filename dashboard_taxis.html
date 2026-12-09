@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LIPU · Dashboard de Taxis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    color-scheme: light;
+    /* Marca LIPU */
+    --marca:#1D9E75;
+    --marca-oscuro:#0E5C42;
+    --marca-claro:#EAF7F1;
+
+    /* Superficies e ink (ver dataviz: chrome & ink) */
+    --surface-1:#ffffff;
+    --page:#F4FAF7;
+    --text-1:#191919;
+    --text-2:#666666;
+    --grid:#e7e7e7;
+    --axis:#c2c2c2;
+    --borde:rgba(11,11,11,0.10);
+
+    /* Series categóricas (slots validados) */
+    --serie-unica:#008a17;   /* una sola serie: verde */
+    --serie-1:#257de0;       /* azul  — taxis locales */
+    --serie-2:#f47230;       /* naranja — taxis foráneos */
+
+    /* Status (paleta reservada) */
+    --st-good:#0aac23;
+    --st-warn:#fbb315;
+    --st-crit:#dc3c3d;
+    --delta-good:#006c10;
+    --delta-bad:#b3312f;
+
+    /* Rampa secuencial (azul, 100→700) para el mapa de calor */
+    --seq-0:#F2F6FA; --seq-1:#cce3fd; --seq-2:#9dc8f7; --seq-3:#6aabf1;
+    --seq-4:#338ced; --seq-5:#2370cd; --seq-6:#1757ac; --seq-7:#0e3d7e;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:where(:not([data-theme="light"])){
+      color-scheme: dark;
+      --surface-1:#141A18;
+      --page:#0B0F0E;
+      --text-1:#efefef;
+      --text-2:#9c9c9c;
+      --grid:#283230;
+      --axis:#3d4a47;
+      --borde:rgba(255,255,255,0.10);
+      --marca-claro:#17332A;
+      --serie-unica:#0aac23;
+      --serie-1:#338ced;
+      --serie-2:#e76624;
+      --delta-good:#53c556;
+      --delta-bad:#eb6263;
+      --seq-0:#1A211F; --seq-1:#13335c; --seq-2:#1757ac; --seq-3:#2370cd;
+      --seq-4:#338ced; --seq-5:#519ced; --seq-6:#84b9f3; --seq-7:#b6d5f8;
+    }
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;background:var(--page);color:var(--text-1);
+    font-family:'Inter',system-ui,-apple-system,"Segoe UI",sans-serif;
+    font-size:14px;line-height:1.5;
+  }
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 18px 70px;}
+
+  /* ===== Encabezado ===== */
+  .brand{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
+  .brand-id{display:flex;align-items:center;gap:12px;}
+  .brand-mark{
+    width:44px;height:44px;border-radius:12px;flex-shrink:0;
+    background:linear-gradient(135deg,var(--marca),var(--marca-oscuro));
+    display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:17px;
+  }
+  .brand .co{font-size:11px;letter-spacing:.14em;color:var(--text-2);text-transform:uppercase;font-weight:600;}
+  .brand h1{margin:1px 0 0;font-size:21px;font-weight:800;letter-spacing:-.01em;}
+  .meta{font-size:12px;color:var(--text-2);text-align:right;}
+
+  /* ===== Filtros ===== */
+  .filtros{
+    background:var(--surface-1);border:1px solid var(--borde);border-radius:14px;
+    padding:14px 16px;margin-bottom:16px;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;
+  }
+  .f label{display:block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;
+    font-weight:700;color:var(--text-2);margin-bottom:5px;}
+  .f select,.f input{
+    width:100%;padding:8px 10px;border:1px solid var(--borde);border-radius:9px;
+    font-family:inherit;font-size:13px;color:var(--text-1);background:var(--page);
+  }
+  .f select:focus,.f input:focus{outline:2px solid var(--marca);outline-offset:1px;}
+  .f-acciones{display:flex;gap:8px;}
+  .btn{
+    padding:8px 14px;border:1px solid var(--borde);border-radius:9px;background:var(--surface-1);
+    font-family:inherit;font-size:12.5px;font-weight:700;color:var(--text-1);cursor:pointer;white-space:nowrap;
+  }
+  .btn:hover{background:var(--marca-claro);}
+  .btn-p{background:var(--marca);border-color:var(--marca);color:#fff;}
+  .btn-p:hover{background:var(--marca-oscuro);}
+
+  /* ===== Avisos ===== */
+  .avisos{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;}
+  .aviso{
+    display:flex;align-items:flex-start;gap:9px;padding:11px 14px;border-radius:11px;
+    font-size:13px;font-weight:600;border:1px solid var(--borde);background:var(--surface-1);
+  }
+  .aviso .ic{font-weight:800;flex-shrink:0;}
+  .aviso.warn .ic{color:#8A5A15;} .aviso.warn{background:#FFF8EC;border-color:#F3C98A;color:#6b4a13;}
+  .aviso.crit .ic{color:#8f2523;} .aviso.crit{background:#FDEEEE;border-color:#F0BDBC;color:#8f2523;}
+  @media (prefers-color-scheme: dark){
+    :root:where(:not([data-theme="light"])) .aviso.warn{background:#2A2213;border-color:#5C4A1E;color:#F0CE86;}
+    :root:where(:not([data-theme="light"])) .aviso.warn .ic{color:#fbb315;}
+    :root:where(:not([data-theme="light"])) .aviso.crit{background:#2C1718;border-color:#5E2B2B;color:#F2A9A8;}
+    :root:where(:not([data-theme="light"])) .aviso.crit .ic{color:#eb6263;}
+  }
+
+  /* ===== KPIs ===== */
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:12px;margin-bottom:18px;}
+  .kpi{background:var(--surface-1);border:1px solid var(--borde);border-radius:14px;padding:15px 16px;}
+  .kpi .lbl{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--text-2);}
+  .kpi .val{font-size:30px;font-weight:800;letter-spacing:-.02em;margin:7px 0 3px;line-height:1.1;}
+  .kpi .val small{font-size:15px;font-weight:700;color:var(--text-2);margin-left:2px;}
+  .kpi .delta{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;}
+  .kpi .delta .arrow{font-size:11px;}
+  .kpi .delta.up{color:var(--delta-good);}
+  .kpi .delta.down{color:var(--delta-bad);}
+  .kpi .delta.flat{color:var(--text-2);}
+  .kpi .ref{display:block;font-size:11px;color:var(--text-2);font-weight:600;margin-top:3px;}
+
+  /* ===== Tarjetas de gráfica ===== */
+  .grid{display:grid;grid-template-columns:repeat(12,1fr);gap:14px;}
+  .card{
+    background:var(--surface-1);border:1px solid var(--borde);border-radius:14px;
+    padding:16px 18px 18px;grid-column:span 12;min-width:0;
+  }
+  .card.half{grid-column:span 6;}
+  @media(max-width:900px){.card.half{grid-column:span 12;}}
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:4px;}
+  .card h2{margin:0;font-size:14.5px;font-weight:700;letter-spacing:-.01em;}
+  .card .sub{font-size:12px;color:var(--text-2);margin:2px 0 14px;}
+  .lnk{background:none;border:none;color:var(--text-2);font-family:inherit;font-size:11.5px;
+    font-weight:700;cursor:pointer;text-decoration:underline;padding:0;white-space:nowrap;}
+  .lnk:hover{color:var(--text-1);}
+  .canvas-box{position:relative;width:100%;}
+  .h260{height:260px;} .h300{height:300px;} .h340{height:340px;}
+
+  /* Leyenda */
+  .leyenda{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:12px;color:var(--text-2);font-weight:600;}
+  .leyenda span{display:inline-flex;align-items:center;gap:6px;}
+  .sw{width:11px;height:11px;border-radius:3px;flex-shrink:0;}
+
+  /* ===== Tablas ===== */
+  .tabla-box{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;}
+  th,td{padding:8px 10px;text-align:right;border-bottom:1px solid var(--grid);white-space:nowrap;}
+  th:first-child,td:first-child{text-align:left;}
+  th{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-2);font-weight:700;
+     border-bottom:1px solid var(--axis);}
+  td{font-variant-numeric:tabular-nums;}
+  tbody tr:hover{background:var(--marca-claro);}
+  .num-pos{color:var(--delta-good);font-weight:700;}
+  .num-neg{color:var(--delta-bad);font-weight:700;}
+  .tabla-vista{display:none;margin-top:12px;}
+  .tabla-vista.on{display:block;}
+
+  /* Chips de status */
+  .chip-st{display:inline-flex;align-items:center;gap:5px;border-radius:20px;padding:2px 9px;
+    font-size:11px;font-weight:800;letter-spacing:.02em;}
+  .chip-st.ok{background:#E2F6EC;color:#0E5C42;}
+  .chip-st.pe{background:#FFF1E0;color:#8A5A15;}
+  .chip-st.re{background:#FCE8E6;color:#A5322A;}
+  @media (prefers-color-scheme: dark){
+    :root:where(:not([data-theme="light"])) .chip-st.ok{background:#15321F;color:#7FD99A;}
+    :root:where(:not([data-theme="light"])) .chip-st.pe{background:#332714;color:#F0CE86;}
+    :root:where(:not([data-theme="light"])) .chip-st.re{background:#331A1A;color:#F2A9A8;}
+  }
+
+  /* ===== Mapa de calor ===== */
+  .heat{display:grid;grid-template-columns:42px repeat(24,minmax(0,1fr));gap:2px;min-width:620px;}
+  .heat .hh{font-size:9.5px;color:var(--text-2);text-align:center;font-weight:700;padding-bottom:2px;}
+  .heat .hd{font-size:10.5px;color:var(--text-2);font-weight:700;display:flex;align-items:center;}
+  .heat .cell{aspect-ratio:1/1;border-radius:3px;background:var(--seq-0);cursor:default;}
+  .heat-wrap{overflow-x:auto;}
+  .escala{display:flex;align-items:center;gap:7px;margin-top:12px;font-size:11.5px;color:var(--text-2);font-weight:600;}
+  .escala .step{width:22px;height:11px;border-radius:2px;}
+
+  .vacio,.cargando{text-align:center;color:var(--text-2);font-size:13.5px;padding:40px 0;}
+  .err{background:#FDEEEE;border:1px solid #F0BDBC;color:#8f2523;padding:12px 15px;border-radius:11px;
+    font-size:13px;font-weight:600;margin-bottom:16px;}
+  .pie{margin-top:26px;font-size:11.5px;color:var(--text-2);line-height:1.6;}
+  #contenido.recargando{opacity:.45;transition:opacity .15s;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="brand">
+    <div class="brand-id">
+      <div class="brand-mark">L</div>
+      <div>
+        <div class="co">LIPU by TRAXION</div>
+        <h1>Dashboard de Taxis</h1>
+      </div>
+    </div>
+    <div class="meta">
+      <div id="metaActualizado">—</div>
+      <div id="metaRegistros"></div>
+    </div>
+  </div>
+
+  <div id="errBox"></div>
+
+  <!-- ===== FILTROS ===== -->
+  <div class="filtros">
+    <div class="f">
+      <label for="fPeriodo">Periodo</label>
+      <select id="fPeriodo">
+        <option value="mes">Mes actual</option>
+        <option value="mesant">Mes anterior</option>
+        <option value="30">Últimos 30 días</option>
+        <option value="90">Últimos 90 días</option>
+        <option value="anio">Año actual</option>
+        <option value="todo">Todo el histórico</option>
+        <option value="custom">Rango personalizado…</option>
+      </select>
+    </div>
+    <div class="f"><label for="fDesde">Desde</label><input type="date" id="fDesde"></div>
+    <div class="f"><label for="fHasta">Hasta</label><input type="date" id="fHasta"></div>
+    <div class="f"><label for="fPlanta">Planta</label><select id="fPlanta"><option value="">Todas</option></select></div>
+    <div class="f"><label for="fTipo">Tipo</label><select id="fTipo"><option value="">Todos</option></select></div>
+    <div class="f"><label for="fStatus">Status</label><select id="fStatus"><option value="">Todos</option></select></div>
+    <div class="f"><label for="fInplant">Inplant</label><select id="fInplant"><option value="">Todos</option></select></div>
+    <div class="f"><label for="fBase">Fecha base</label>
+      <select id="fBase">
+        <option value="solicitud">Fecha de solicitud</option>
+        <option value="captura">Fecha de captura</option>
+      </select>
+    </div>
+    <div class="f f-acciones">
+      <button class="btn btn-p" id="btnRecargar">Actualizar</button>
+      <button class="btn" id="btnCsv">CSV</button>
+    </div>
+  </div>
+
+  <div id="avisos" class="avisos"></div>
+
+  <div id="contenido">
+    <div class="cargando" id="cargando">Cargando datos de la hoja…</div>
+
+    <div id="tablero" style="display:none;">
+
+      <!-- ===== KPIs ===== -->
+      <div class="kpis" id="kpis"></div>
+
+      <div class="grid">
+
+        <!-- Tendencia mensual -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Tendencia mensual de solicitudes</h2>
+              <div class="sub">Últimos 12 meses · independiente del periodo filtrado. El último mes va <b>en curso</b>, por eso cae.</div>
+            </div>
+            <button class="lnk" data-tabla="tblTendencia">Ver tabla</button>
+          </div>
+          <div class="canvas-box h300"><canvas id="chTendencia"></canvas></div>
+          <div class="tabla-vista" id="tblTendencia"></div>
+        </div>
+
+        <!-- Solicitudes por día -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Solicitudes por día</h2>
+              <div class="sub" id="subDiario">Periodo seleccionado</div>
+            </div>
+            <button class="lnk" data-tabla="tblDiario">Ver tabla</button>
+          </div>
+          <div class="canvas-box h260"><canvas id="chDiario"></canvas></div>
+          <div class="tabla-vista" id="tblDiario"></div>
+        </div>
+
+        <!-- Taxis locales vs foráneos -->
+        <div class="card half">
+          <div class="card-head">
+            <div>
+              <h2>Taxis locales y foráneos</h2>
+              <div class="sub">Cantidad de taxis por mes, separada por origen</div>
+            </div>
+            <button class="lnk" data-tabla="tblOrigen">Ver tabla</button>
+          </div>
+          <div class="canvas-box h260"><canvas id="chOrigen"></canvas></div>
+          <div class="leyenda">
+            <span><i class="sw" style="background:var(--serie-1)"></i>Locales</span>
+            <span><i class="sw" style="background:var(--serie-2)"></i>Foráneos</span>
+          </div>
+          <div class="tabla-vista" id="tblOrigen"></div>
+        </div>
+
+        <!-- Status por mes -->
+        <div class="card half">
+          <div class="card-head">
+            <div>
+              <h2>Resultado de la autorización</h2>
+              <div class="sub">Distribución por mes · conciliaciones entran autorizadas de origen</div>
+            </div>
+            <button class="lnk" data-tabla="tblStatus">Ver tabla</button>
+          </div>
+          <div class="canvas-box h260"><canvas id="chStatus"></canvas></div>
+          <div class="leyenda">
+            <span><i class="sw" style="background:var(--st-good)"></i>✓ Autorizado</span>
+            <span><i class="sw" style="background:var(--st-warn)"></i>● Pendiente</span>
+            <span><i class="sw" style="background:var(--st-crit)"></i>✕ Rechazado</span>
+          </div>
+          <div class="tabla-vista" id="tblStatus"></div>
+        </div>
+
+        <!-- Top plantas -->
+        <div class="card half">
+          <div class="card-head">
+            <div>
+              <h2>Plantas con más solicitudes</h2>
+              <div class="sub">Top 10 del periodo · número de solicitudes</div>
+            </div>
+            <button class="lnk" data-tabla="tblPlantas">Ver tabla</button>
+          </div>
+          <div class="canvas-box h340"><canvas id="chPlantas"></canvas></div>
+          <div class="tabla-vista" id="tblPlantas"></div>
+        </div>
+
+        <!-- Tipo de solicitud -->
+        <div class="card half">
+          <div class="card-head">
+            <div>
+              <h2>Motivo del gasto</h2>
+              <div class="sub">Solicitudes por tipo · "Cargo Lipu" es el costo que absorbe la empresa</div>
+            </div>
+            <button class="lnk" data-tabla="tblTipos">Ver tabla</button>
+          </div>
+          <div class="canvas-box h340"><canvas id="chTipos"></canvas></div>
+          <div class="tabla-vista" id="tblTipos"></div>
+        </div>
+
+        <!-- Mapa de calor -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Cuándo se piden los taxis</h2>
+              <div class="sub">Solicitudes por día de la semana y hora de inicio · identifica los picos de demanda</div>
+            </div>
+            <button class="lnk" data-tabla="tblHeat">Ver tabla</button>
+          </div>
+          <div class="heat-wrap"><div class="heat" id="heat"></div></div>
+          <div class="escala" id="escalaHeat"></div>
+          <div class="tabla-vista" id="tblHeat"></div>
+        </div>
+
+        <!-- Comparativo por planta -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2>Comparativo por planta</h2>
+              <div class="sub" id="subComparativo">Periodo actual contra el periodo anterior de igual duración</div>
+            </div>
+            <button class="lnk" id="btnCsvComp">Exportar</button>
+          </div>
+          <div class="tabla-box" id="tblComparativo"></div>
+        </div>
+
+        <!-- Inplants y rutas -->
+        <div class="card half">
+          <div class="card-head"><div><h2>Inplants que más solicitan</h2><div class="sub">Top 10 del periodo</div></div></div>
+          <div class="tabla-box" id="tblInplants"></div>
+        </div>
+
+        <div class="card half">
+          <div class="card-head"><div><h2>Rutas más recurrentes</h2><div class="sub">Top 10 del periodo · una ruta repetida suele ser un problema de fondo</div></div></div>
+          <div class="tabla-box" id="tblRutas"></div>
+        </div>
+
+        <!-- Detalle -->
+        <div class="card">
+          <div class="card-head">
+            <div><h2>Detalle de solicitudes</h2><div class="sub" id="subDetalle"></div></div>
+            <button class="lnk" id="btnMasDetalle">Ver todas</button>
+          </div>
+          <div class="tabla-box" id="tblDetalle"></div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <div class="pie">
+    Fuente: hoja de Registro de Taxis (LIPU Saltillo). Los datos se leen en vivo del Web App de Apps Script.<br>
+    "Taxis" suma locales + foráneos. El tiempo de autorización se mide entre la captura de la solicitud y el momento en que el gerente la resuelve.
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CONFIGURACIÓN
+   ============================================================ */
+const CONFIG = {
+  API_URL: 'https://script.google.com/macros/s/AKfycbxn_foY9yjp-hOMN-RzF-NP_cdC3EvLp-kPNdg2T0S5TflgjTWYaaoL3n_4RYC-XcZPMw/exec'
+};
+
+const C = {
+  FOLIO:'No. de reporte', STATUS:'Status', PLANTA:'PLANTA', TIPO:'Tipo de solicitud',
+  MOTIVO:'Motivo de solicitud', LOCALES:'Cantidad de taxis locales', FORANEOS:'Cantidad de taxis foraneos',
+  RUTA:'Ruta', HINI:'Hora de Inicio', HFIN:'Hora de Llegada', FECHA:'Fecha de solicitud',
+  USUARIOS:'Usuarios', OPERADOR:'Operador', INPLANT:'Inplant que solicita',
+  GERENTE:'Gerente que autoriza', FECHA_AUT:'Fecha de autorizacion', MARCA:'Marca temporal'
+};
+
+const MESES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const DIAS  = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
+const TIPO_CARGO_LIPU = 'Cargo Lipu';
+
+let TODOS = [];        // todas las filas normalizadas
+let VISTA = [];        // filas del periodo + filtros
+let PREVIO = [];       // filas del periodo anterior comparable
+let charts = {};
+let detalleCompleto = false;
+
+/* ============================================================
+   UTILIDADES
+   ============================================================ */
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { const n = parseFloat(String(v).replace(/[^\d.-]/g,'')); return isNaN(n)?0:n; };
+const fmt = n => new Intl.NumberFormat('es-MX').format(Math.round(n));
+const fmt1 = n => new Intl.NumberFormat('es-MX',{minimumFractionDigits:1,maximumFractionDigits:1}).format(n);
+const ymd = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const claveMes = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+const etiqMes = k => { const [a,m] = k.split('-'); return MESES[+m-1]+" '"+a.slice(2); };
+
+function parseFecha(v){
+  if (!v) return null;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return new Date(+m[1], +m[2]-1, +m[3]);
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);          // d/m/aaaa
+  if (m) return new Date(+m[3], +m[2]-1, +m[1]);
+  const d = new Date(s);
+  return isNaN(d) ? null : new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+function parseFechaHora(v){
+  if (!v) return null;
+  const s = String(v).trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/);
+  if (m) return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5]);
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+function parseHora(v){
+  if (v===''||v==null) return null;
+  const m = String(v).match(/(\d{1,2}):(\d{2})/);
+  return m ? Math.min(23, Math.max(0, +m[1])) : null;
+}
+function statusDe(r){ const s = String(r[C.STATUS]||'').trim(); return s || 'Pendiente'; }
+
+/* ============================================================
+   CARGA
+   ============================================================ */
+async function cargar(){
+  document.getElementById('contenido').classList.add('recargando');
+  document.getElementById('errBox').innerHTML = '';
+  try{
+    const res = await fetch(CONFIG.API_URL);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'La hoja respondió con un error');
+
+    TODOS = (data.rows||[]).map(r=>{
+      const fSol = parseFecha(r[C.FECHA]);
+      const fCap = parseFechaHora(r[C.MARCA]);
+      const fAut = parseFechaHora(r[C.FECHA_AUT]);
+      return Object.assign({}, r, {
+        _fSol: fSol || (fCap ? new Date(fCap.getFullYear(),fCap.getMonth(),fCap.getDate()) : null),
+        _fCap: fCap,
+        _fAut: fAut,
+        _status: statusDe(r),
+        _taxis: num(r[C.LOCALES]) + num(r[C.FORANEOS]),
+        _loc: num(r[C.LOCALES]),
+        _for: num(r[C.FORANEOS]),
+        _hora: parseHora(r[C.HINI])
+      });
+    }).filter(r => r._fSol || r._fCap);
+
+    poblarFiltros();
+    document.getElementById('cargando').style.display='none';
+    document.getElementById('tablero').style.display='block';
+    document.getElementById('metaActualizado').textContent =
+      'Actualizado ' + new Date().toLocaleString('es-MX',{dateStyle:'medium',timeStyle:'short'});
+    document.getElementById('metaRegistros').textContent = fmt(TODOS.length)+' registros en la hoja';
+    render();
+  }catch(err){
+    document.getElementById('cargando').style.display='none';
+    document.getElementById('errBox').innerHTML =
+      '<div class="err">No se pudo leer la hoja: '+esc(err.message)+
+      '<br>Revisa que la URL del Web App termine en /exec y que el acceso sea "Cualquier usuario".</div>';
+  }finally{
+    document.getElementById('contenido').classList.remove('recargando');
+  }
+}
+
+function poblarFiltros(){
+  const llena = (id, campo) => {
+    const sel = document.getElementById(id);
+    const actual = sel.value;
+    const vals = [...new Set(TODOS.map(r=>String(r[campo]||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es'));
+    sel.innerHTML = '<option value="">Todos</option>' + vals.map(v=>'<option>'+esc(v)+'</option>').join('');
+    if (vals.includes(actual)) sel.value = actual;
+  };
+  llena('fPlanta', C.PLANTA);
+  llena('fTipo', C.TIPO);
+  llena('fInplant', C.INPLANT);
+  const st = document.getElementById('fStatus');
+  if (st.options.length <= 1){
+    ['Autorizado','Pendiente','Rechazado'].forEach(s=>{
+      const o=document.createElement('option'); o.textContent=s; st.appendChild(o);
+    });
+  }
+}
+
+/* ============================================================
+   PERIODO Y FILTRADO
+   ============================================================ */
+function rangoSeleccionado(){
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const p = document.getElementById('fPeriodo').value;
+  let desde, hasta, etiqueta;
+
+  if (p === 'mes'){
+    desde = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    hasta = hoy;
+    etiqueta = 'mes anterior';
+  } else if (p === 'mesant'){
+    desde = new Date(hoy.getFullYear(), hoy.getMonth()-1, 1);
+    hasta = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+    etiqueta = 'mes previo';
+  } else if (p === 'anio'){
+    desde = new Date(hoy.getFullYear(), 0, 1); hasta = hoy; etiqueta = 'año anterior';
+  } else if (p === 'todo'){
+    const fs = TODOS.map(r=>r._fSol).filter(Boolean).sort((a,b)=>a-b);
+    desde = fs[0] || hoy; hasta = hoy; etiqueta = 'periodo anterior';
+  } else if (p === 'custom'){
+    desde = parseFecha(document.getElementById('fDesde').value) || new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+    hasta = parseFecha(document.getElementById('fHasta').value) || hoy;
+    etiqueta = 'periodo anterior';
+  } else {
+    const dias = parseInt(p,10);
+    hasta = hoy;
+    desde = new Date(hoy); desde.setDate(desde.getDate()-(dias-1));
+    etiqueta = 'los '+dias+' días previos';
+  }
+  if (p !== 'custom'){
+    document.getElementById('fDesde').value = ymd(desde);
+    document.getElementById('fHasta').value = ymd(hasta);
+  }
+
+  // Periodo comparable inmediatamente anterior
+  let desdeP, hastaP;
+  if (p === 'mes' || p === 'mesant'){
+    desdeP = new Date(desde.getFullYear(), desde.getMonth()-1, 1);
+    hastaP = new Date(desde.getFullYear(), desde.getMonth()-1, Math.min(
+      hasta.getDate(), new Date(desde.getFullYear(), desde.getMonth(), 0).getDate()));
+  } else if (p === 'anio'){
+    desdeP = new Date(desde.getFullYear()-1, 0, 1);
+    hastaP = new Date(hasta.getFullYear()-1, hasta.getMonth(), hasta.getDate());
+  } else {
+    const dias = Math.round((hasta-desde)/86400000)+1;
+    hastaP = new Date(desde); hastaP.setDate(hastaP.getDate()-1);
+    desdeP = new Date(hastaP); desdeP.setDate(desdeP.getDate()-(dias-1));
+  }
+  return {desde, hasta, desdeP, hastaP, etiqueta};
+}
+
+function campoFecha(r){
+  return document.getElementById('fBase').value === 'captura'
+    ? (r._fCap ? new Date(r._fCap.getFullYear(), r._fCap.getMonth(), r._fCap.getDate()) : r._fSol)
+    : r._fSol;
+}
+
+function aplicaDimensiones(r){
+  const g = id => document.getElementById(id).value;
+  if (g('fPlanta')  && String(r[C.PLANTA]||'').trim()  !== g('fPlanta'))  return false;
+  if (g('fTipo')    && String(r[C.TIPO]||'').trim()    !== g('fTipo'))    return false;
+  if (g('fStatus')  && r._status                        !== g('fStatus')) return false;
+  if (g('fInplant') && String(r[C.INPLANT]||'').trim() !== g('fInplant')) return false;
+  return true;
+}
+
+function enRango(r, a, b){
+  const f = campoFecha(r);
+  return f && f >= a && f <= b;
+}
+
+/* ============================================================
+   MÉTRICAS
+   ============================================================ */
+function metricas(filas){
+  const n = filas.length;
+  const taxis = filas.reduce((s,r)=>s+r._taxis,0);
+  const aut = filas.filter(r=>r._status==='Autorizado').length;
+  const rec = filas.filter(r=>r._status==='Rechazado').length;
+  const pen = filas.filter(r=>r._status==='Pendiente').length;
+  const taxisLipu = filas.filter(r=>String(r[C.TIPO]||'').trim()===TIPO_CARGO_LIPU).reduce((s,r)=>s+r._taxis,0);
+
+  // Tiempo de autorización (sólo las resueltas a mano, con ambas marcas)
+  const horas = filas.filter(r=>r._fAut && r._fCap && r._status!=='Pendiente'
+                                && !String(r[C.GERENTE]||'').toLowerCase().includes('autom'))
+                     .map(r=>(r._fAut - r._fCap)/3600000)
+                     .filter(h=>h>=0 && h<24*30);
+  const tProm = horas.length ? horas.reduce((a,b)=>a+b,0)/horas.length : null;
+
+  return {
+    n, taxis, aut, rec, pen, taxisLipu, tProm,
+    pctAut: n ? aut/n*100 : 0,
+    pctRec: n ? rec/n*100 : 0,
+    taxisPorSol: n ? taxis/n : 0
+  };
+}
+
+function deltaPuntos(actual, previo, menosEsMejor){
+  if (previo === null || previo === undefined || actual === null)
+    return {txt:'sin base de comparación', cls:'flat', arrow:'—'};
+  const d = actual - previo;
+  if (Math.abs(d) < 0.1) return {txt:'sin cambio', cls:'flat', arrow:'—'};
+  const sube = d > 0;
+  const bueno = menosEsMejor ? !sube : sube;
+  return {txt:(sube?'+':'') + fmt1(d) + ' pts', cls: bueno?'up':'down', arrow: sube?'▲':'▼'};
+}
+
+function delta(actual, previo, menosEsMejor){
+  if (previo === null || previo === undefined || previo === 0 || actual === null){
+    return {txt:'sin base de comparación', cls:'flat', arrow:'—'};
+  }
+  const pct = (actual - previo) / Math.abs(previo) * 100;
+  if (Math.abs(pct) < 0.5) return {txt:'sin cambio', cls:'flat', arrow:'—'};
+  const sube = pct > 0;
+  const bueno = menosEsMejor ? !sube : sube;
+  return {
+    txt: (sube?'+':'') + fmt1(pct) + '%',
+    cls: bueno ? 'up' : 'down',
+    arrow: sube ? '▲' : '▼'
+  };
+}
+
+/* ============================================================
+   RENDER
+   ============================================================ */
+function render(){
+  const {desde, hasta, desdeP, hastaP, etiqueta} = rangoSeleccionado();
+
+  VISTA  = TODOS.filter(r=>aplicaDimensiones(r) && enRango(r, desde, hasta));
+  PREVIO = TODOS.filter(r=>aplicaDimensiones(r) && enRango(r, desdeP, hastaP));
+
+  const rango = desde.toLocaleDateString('es-MX',{day:'numeric',month:'short'}) + ' – ' +
+                hasta.toLocaleDateString('es-MX',{day:'numeric',month:'short',year:'numeric'});
+  document.getElementById('subDiario').textContent = rango + ' · ' + fmt(VISTA.length) + ' solicitudes';
+  document.getElementById('subComparativo').textContent =
+    'Periodo actual (' + rango + ') contra ' + etiqueta;
+
+  renderKpis(etiqueta);
+  renderAvisos();
+  renderTendencia();
+  renderDiario(desde, hasta);
+  renderOrigen();
+  renderStatus();
+  renderPlantas();
+  renderTipos();
+  renderHeat();
+  renderComparativo(etiqueta);
+  renderTop();
+  renderDetalle();
+}
+
+function tile(lbl, val, unidad, d, ref){
+  return '<div class="kpi">'
+    + '<div class="lbl">'+esc(lbl)+'</div>'
+    + '<div class="val">'+val+(unidad?'<small>'+esc(unidad)+'</small>':'')+'</div>'
+    + '<div class="delta '+d.cls+'"><span class="arrow">'+d.arrow+'</span>'+esc(d.txt)+'</div>'
+    + '<span class="ref">'+esc(ref)+'</span>'
+    + '</div>';
+}
+
+function renderKpis(etiqueta){
+  const a = metricas(VISTA), p = metricas(PREVIO);
+  const ref = 'vs ' + etiqueta;
+  const k = document.getElementById('kpis');
+
+  k.innerHTML = [
+    tile('Solicitudes', fmt(a.n), '', delta(a.n, p.n, false), ref + ' (' + fmt(p.n) + ')'),
+    tile('Taxis solicitados', fmt(a.taxis), '', delta(a.taxis, p.taxis, false), ref + ' (' + fmt(p.taxis) + ')'),
+    tile('Autorizadas', fmt1(a.pctAut), '%', deltaPuntos(a.pctAut, p.n?p.pctAut:null, false), fmt(a.aut)+' de '+fmt(a.n)+' solicitudes'),
+    tile('Rechazadas', fmt(a.rec), '', delta(a.rec, p.rec, true), ref + ' (' + fmt(p.rec) + ') · menos es mejor'),
+    tile('Taxis con cargo LIPU', fmt(a.taxisLipu), '', delta(a.taxisLipu, p.taxisLipu, true), 'costo absorbido · menos es mejor'),
+    tile('Tiempo de autorización',
+         a.tProm===null ? '—' : fmt1(a.tProm), a.tProm===null?'':'h',
+         delta(a.tProm, p.tProm, true), 'promedio de respuesta del gerente')
+  ].join('');
+}
+
+function renderAvisos(){
+  const box = document.getElementById('avisos');
+  const avisos = [];
+  const ahora = new Date();
+
+  const viejas = TODOS.filter(r=>r._status==='Pendiente' && r._fCap && (ahora-r._fCap)/3600000 > 24);
+  if (viejas.length){
+    avisos.push({t:'warn', ic:'●', txt:'<b>'+viejas.length+' solicitud'+(viejas.length>1?'es':'')+
+      ' pendiente'+(viejas.length>1?'s':'')+' con más de 24 h</b> sin autorizar. La más antigua es '+
+      esc(viejas.sort((a,b)=>a._fCap-b._fCap)[0][C.FOLIO]||'—')+'.'});
+  }
+
+  const a = metricas(VISTA), p = metricas(PREVIO);
+  if (p.n && a.pctRec - p.pctRec > 5){
+    avisos.push({t:'crit', ic:'✕', txt:'El <b>rechazo subió '+fmt1(a.pctRec-p.pctRec)+
+      ' puntos</b> contra el periodo anterior ('+fmt1(p.pctRec)+'% → '+fmt1(a.pctRec)+'%).'});
+  }
+
+  // Planta que más creció
+  const porPlanta = (filas) => filas.reduce((m,r)=>{
+    const k = String(r[C.PLANTA]||'—').trim()||'—'; m[k]=(m[k]||0)+1; return m;
+  },{});
+  const pa = porPlanta(VISTA), pp = porPlanta(PREVIO);
+  let peor = null;
+  Object.keys(pa).forEach(k=>{
+    const d = pa[k] - (pp[k]||0);
+    if (!peor || d > peor.d) peor = {k, d, act:pa[k], ant:pp[k]||0};
+  });
+  if (peor && peor.d >= 3){
+    avisos.push({t:'warn', ic:'▲', txt:'<b>'+esc(peor.k)+'</b> creció de '+peor.ant+' a '+peor.act+
+      ' solicitudes ('+(peor.d>0?'+':'')+peor.d+'). Es la planta con mayor aumento del periodo.'});
+  }
+
+  box.innerHTML = avisos.map(v=>'<div class="aviso '+v.t+'"><span class="ic">'+v.ic+'</span><span>'+v.txt+'</span></div>').join('');
+}
+
+/* ---------- Opciones base de Chart.js ---------- */
+function ejes(opts){
+  const base = {
+    responsive:true, maintainAspectRatio:false,
+    layout:{padding:{top:8,right:8}},
+    plugins:{
+      legend:{display:false},
+      tooltip:{
+        backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+        padding:10, cornerRadius:8, displayColors:true, boxWidth:9, boxHeight:9, boxPadding:4,
+        titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12}
+      }
+    },
+    scales:{
+      x:{grid:{display:false}, border:{color:css('--axis')},
+         ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, maxRotation:0, autoSkipPadding:12}},
+      y:{beginAtZero:true, grid:{color:css('--grid'), drawTicks:false}, border:{display:false},
+         ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, padding:8, precision:0}}
+    },
+    interaction:{mode:'index', intersect:false}
+  };
+  return Object.assign(base, opts||{});
+}
+function pinta(id, cfg){
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), cfg);
+}
+function tablaHTML(cols, filas){
+  return '<div class="tabla-box"><table><thead><tr>'
+    + cols.map(c=>'<th>'+esc(c)+'</th>').join('')
+    + '</tr></thead><tbody>'
+    + filas.map(f=>'<tr>'+f.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')
+    + '</tbody></table></div>';
+}
+
+/* ---------- Tendencia mensual (12 meses) ---------- */
+function renderTendencia(){
+  const hoy = new Date();
+  const claves = [];
+  for (let i=11;i>=0;i--){
+    const d = new Date(hoy.getFullYear(), hoy.getMonth()-i, 1);
+    claves.push(claveMes(d));
+  }
+  const base = TODOS.filter(aplicaDimensiones);
+  const conteo = {}, taxis = {};
+  claves.forEach(k=>{conteo[k]=0; taxis[k]=0;});
+  base.forEach(r=>{
+    const f = campoFecha(r); if(!f) return;
+    const k = claveMes(f);
+    if (k in conteo){ conteo[k]++; taxis[k]+=r._taxis; }
+  });
+
+  const datos = claves.map(k=>conteo[k]);
+  const ultimo = datos.length-1;
+
+  const etiquetaFinal = {
+    id:'etiquetaFinal',
+    afterDatasetsDraw(ch){
+      const meta = ch.getDatasetMeta(0);
+      const pt = meta.data[meta.data.length-1];
+      if (!pt) return;
+      const g = ch.ctx;
+      g.save();
+      g.font = '700 12px Inter, system-ui, sans-serif';
+      g.fillStyle = css('--text-1');
+      g.textAlign = 'right';
+      g.textBaseline = 'bottom';
+      g.fillText(fmt(datos[datos.length-1]) + ' en curso', pt.x - 6, pt.y - 8);
+      g.restore();
+    }
+  };
+
+  pinta('chTendencia', {
+    type:'line',
+    plugins:[etiquetaFinal],
+    data:{
+      labels: claves.map(etiqMes),
+      datasets:[{
+        data: datos,
+        borderColor: css('--serie-unica'),
+        backgroundColor: css('--serie-unica'),
+        borderWidth:2, tension:.3,
+        pointRadius: claves.map((_,i)=> i===ultimo ? 5 : 3),
+        pointHoverRadius:7,
+        pointBackgroundColor: claves.map((_,i)=> i===ultimo ? css('--surface-1') : css('--serie-unica')),
+        pointBorderColor: css('--serie-unica'), pointBorderWidth:2,
+        fill:false
+      }]
+    },
+    options: ejes({
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, displayColors:false,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => fmt(c.raw)+' solicitudes · '+fmt(taxis[claves[c.dataIndex]])+' taxis' }
+        }
+      }
+    })
+  });
+
+  document.getElementById('tblTendencia').innerHTML = tablaHTML(
+    ['Mes','Solicitudes','Taxis'],
+    claves.map(k=>[etiqMes(k), fmt(conteo[k]), fmt(taxis[k])])
+  );
+}
+
+/* ---------- Solicitudes por día ---------- */
+function renderDiario(desde, hasta){
+  const dias = [];
+  const d = new Date(desde);
+  const tope = Math.min(92, Math.round((hasta-desde)/86400000)+1);
+  for (let i=0;i<tope;i++){ dias.push(ymd(d)); d.setDate(d.getDate()+1); }
+
+  const conteo = {}; dias.forEach(k=>conteo[k]=0);
+  VISTA.forEach(r=>{ const f = campoFecha(r); if(!f) return; const k = ymd(f); if (k in conteo) conteo[k]++; });
+
+  pinta('chDiario', {
+    type:'bar',
+    data:{
+      labels: dias.map(k=>{ const p=k.split('-'); return p[2]+' '+MESES[+p[1]-1]; }),
+      datasets:[{
+        data: dias.map(k=>conteo[k]),
+        backgroundColor: css('--serie-unica'),
+        borderRadius:{topLeft:4,topRight:4,bottomLeft:0,bottomRight:0},
+        borderSkipped:false,
+        barPercentage:.78, categoryPercentage:.9
+      }]
+    },
+    options: ejes({
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, displayColors:false,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => fmt(c.raw)+' solicitud'+(c.raw===1?'':'es') } } }
+    })
+  });
+
+  document.getElementById('tblDiario').innerHTML = tablaHTML(
+    ['Día','Solicitudes'],
+    dias.filter(k=>conteo[k]>0).map(k=>[k, fmt(conteo[k])])
+  );
+}
+
+/* ---------- Taxis locales vs foráneos ---------- */
+function renderOrigen(){
+  const hoy = new Date(); const claves = [];
+  for (let i=5;i>=0;i--) claves.push(claveMes(new Date(hoy.getFullYear(), hoy.getMonth()-i, 1)));
+  const loc={}, fore={}; claves.forEach(k=>{loc[k]=0;fore[k]=0;});
+  TODOS.filter(aplicaDimensiones).forEach(r=>{
+    const f = campoFecha(r); if(!f) return;
+    const k = claveMes(f); if (!(k in loc)) return;
+    loc[k]+=r._loc; fore[k]+=r._for;
+  });
+
+  pinta('chOrigen', {
+    type:'bar',
+    data:{
+      labels: claves.map(etiqMes),
+      datasets:[
+        {label:'Locales',  data:claves.map(k=>loc[k]),  backgroundColor:css('--serie-1'),
+         borderRadius:{topLeft:0,topRight:0,bottomLeft:4,bottomRight:4}, borderSkipped:false,
+         borderColor:css('--surface-1'), borderWidth:{top:2,right:0,bottom:0,left:0},
+         barPercentage:.68, categoryPercentage:.9},
+        {label:'Foráneos', data:claves.map(k=>fore[k]), backgroundColor:css('--serie-2'),
+         borderRadius:{topLeft:4,topRight:4,bottomLeft:0,bottomRight:0}, borderSkipped:false,
+         barPercentage:.68, categoryPercentage:.9}
+      ]
+    },
+    options: ejes({
+      scales:{
+        x:{stacked:true, grid:{display:false}, border:{color:css('--axis')},
+           ticks:{color:css('--text-2'), font:{family:'Inter',size:11}}},
+        y:{stacked:true, beginAtZero:true, grid:{color:css('--grid'), drawTicks:false},
+           border:{display:false}, ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, padding:8, precision:0}}
+      },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, boxWidth:9, boxHeight:9, boxPadding:4,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => c.dataset.label+': '+fmt(c.raw)+' taxis' } } }
+    })
+  });
+
+  document.getElementById('tblOrigen').innerHTML = tablaHTML(
+    ['Mes','Locales','Foráneos','Total'],
+    claves.map(k=>[etiqMes(k), fmt(loc[k]), fmt(fore[k]), fmt(loc[k]+fore[k])])
+  );
+}
+
+/* ---------- Status por mes ---------- */
+function renderStatus(){
+  const hoy = new Date(); const claves = [];
+  for (let i=5;i>=0;i--) claves.push(claveMes(new Date(hoy.getFullYear(), hoy.getMonth()-i, 1)));
+  const acc = {}; claves.forEach(k=>acc[k]={Autorizado:0,Pendiente:0,Rechazado:0});
+  TODOS.filter(aplicaDimensiones).forEach(r=>{
+    const f = campoFecha(r); if(!f) return;
+    const k = claveMes(f); if (!(k in acc)) return;
+    if (acc[k][r._status]!==undefined) acc[k][r._status]++;
+  });
+
+  const serie = (nombre, color, redondeo) => ({
+    label:nombre, data:claves.map(k=>acc[k][nombre]), backgroundColor:color,
+    borderRadius:redondeo, borderSkipped:false,
+    borderColor:css('--surface-1'), borderWidth:{top:2,right:0,bottom:0,left:0},
+    barPercentage:.68, categoryPercentage:.9
+  });
+
+  pinta('chStatus', {
+    type:'bar',
+    data:{ labels:claves.map(etiqMes), datasets:[
+      serie('Autorizado', css('--st-good'), {bottomLeft:4,bottomRight:4}),
+      serie('Pendiente',  css('--st-warn'), 0),
+      serie('Rechazado',  css('--st-crit'), {topLeft:4,topRight:4})
+    ]},
+    options: ejes({
+      scales:{
+        x:{stacked:true, grid:{display:false}, border:{color:css('--axis')},
+           ticks:{color:css('--text-2'), font:{family:'Inter',size:11}}},
+        y:{stacked:true, beginAtZero:true, grid:{color:css('--grid'), drawTicks:false},
+           border:{display:false}, ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, padding:8, precision:0}}
+      },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, boxWidth:9, boxHeight:9, boxPadding:4,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => {
+            const ic = c.dataset.label==='Autorizado'?'✓':(c.dataset.label==='Rechazado'?'✕':'●');
+            return ic+' '+c.dataset.label+': '+fmt(c.raw);
+          } } } }
+    })
+  });
+
+  document.getElementById('tblStatus').innerHTML = tablaHTML(
+    ['Mes','✓ Autorizado','● Pendiente','✕ Rechazado','% autorización'],
+    claves.map(k=>{
+      const t = acc[k].Autorizado+acc[k].Pendiente+acc[k].Rechazado;
+      return [etiqMes(k), fmt(acc[k].Autorizado), fmt(acc[k].Pendiente), fmt(acc[k].Rechazado),
+              t? fmt1(acc[k].Autorizado/t*100)+'%' : '—'];
+    })
+  );
+}
+
+/* ---------- Top plantas ---------- */
+function renderPlantas(){
+  const acc = {};
+  VISTA.forEach(r=>{
+    const k = String(r[C.PLANTA]||'—').trim()||'—';
+    if(!acc[k]) acc[k]={n:0,taxis:0};
+    acc[k].n++; acc[k].taxis += r._taxis;
+  });
+  const orden = Object.entries(acc).sort((a,b)=>b[1].n-a[1].n);
+  const top = orden.slice(0,10);
+
+  pinta('chPlantas', {
+    type:'bar',
+    data:{
+      labels: top.map(t=>t[0]),
+      datasets:[{
+        data: top.map(t=>t[1].n),
+        backgroundColor: css('--serie-unica'),
+        borderRadius:{topLeft:0,topRight:4,bottomLeft:0,bottomRight:4}, borderSkipped:false,
+        barPercentage:.72, categoryPercentage:.9
+      }]
+    },
+    options: ejes({
+      indexAxis:'y',
+      scales:{
+        x:{beginAtZero:true, grid:{color:css('--grid'), drawTicks:false}, border:{display:false},
+           ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, precision:0}},
+        y:{grid:{display:false}, border:{color:css('--axis')},
+           ticks:{color:css('--text-1'), font:{family:'Inter',size:11.5,weight:'600'}}}
+      },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, displayColors:false,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => fmt(c.raw)+' solicitudes · '+fmt(top[c.dataIndex][1].taxis)+' taxis' } } }
+    })
+  });
+
+  document.getElementById('tblPlantas').innerHTML = tablaHTML(
+    ['Planta','Solicitudes','Taxis','Taxis por solicitud'],
+    orden.map(([k,v])=>[esc(k), fmt(v.n), fmt(v.taxis), fmt1(v.taxis/v.n)])
+  );
+}
+
+/* ---------- Tipos ---------- */
+function renderTipos(){
+  const acc = {};
+  VISTA.forEach(r=>{
+    const k = String(r[C.TIPO]||'—').trim()||'—';
+    if(!acc[k]) acc[k]={n:0,taxis:0};
+    acc[k].n++; acc[k].taxis += r._taxis;
+  });
+  const orden = Object.entries(acc).sort((a,b)=>b[1].n-a[1].n);
+  const total = VISTA.length || 1;
+
+  pinta('chTipos', {
+    type:'bar',
+    data:{
+      labels: orden.map(t=>t[0]),
+      datasets:[{
+        data: orden.map(t=>t[1].n),
+        backgroundColor: css('--serie-unica'),
+        borderRadius:{topLeft:0,topRight:4,bottomLeft:0,bottomRight:4}, borderSkipped:false,
+        barPercentage:.6, categoryPercentage:.9
+      }]
+    },
+    options: ejes({
+      indexAxis:'y',
+      scales:{
+        x:{beginAtZero:true, grid:{color:css('--grid'), drawTicks:false}, border:{display:false},
+           ticks:{color:css('--text-2'), font:{family:'Inter',size:11}, precision:0}},
+        y:{grid:{display:false}, border:{color:css('--axis')},
+           ticks:{color:css('--text-1'), font:{family:'Inter',size:11.5,weight:'600'}}}
+      },
+      plugins:{ legend:{display:false},
+        tooltip:{ backgroundColor:css('--text-1'), titleColor:css('--surface-1'), bodyColor:css('--surface-1'),
+          padding:10, cornerRadius:8, displayColors:false,
+          titleFont:{family:'Inter',size:12,weight:'700'}, bodyFont:{family:'Inter',size:12},
+          callbacks:{ label: c => fmt(c.raw)+' ('+fmt1(c.raw/total*100)+'%) · '+fmt(orden[c.dataIndex][1].taxis)+' taxis' } } }
+    })
+  });
+
+  document.getElementById('tblTipos').innerHTML = tablaHTML(
+    ['Tipo','Solicitudes','% del total','Taxis'],
+    orden.map(([k,v])=>[esc(k), fmt(v.n), fmt1(v.n/total*100)+'%', fmt(v.taxis)])
+  );
+}
+
+/* ---------- Mapa de calor día × hora ---------- */
+function renderHeat(){
+  const m = Array.from({length:7},()=>Array(24).fill(0));
+  VISTA.forEach(r=>{
+    const f = campoFecha(r); if (!f || r._hora===null) return;
+    const dia = (f.getDay()+6)%7;   // 0 = lunes
+    m[dia][r._hora]++;
+  });
+  const max = Math.max(1, ...m.flat());
+  const pasos = ['--seq-0','--seq-1','--seq-2','--seq-3','--seq-4','--seq-5','--seq-6','--seq-7'];
+  const color = v => v===0 ? css('--seq-0') : css(pasos[Math.min(7, Math.max(1, Math.ceil(v/max*7)))]);
+
+  let html = '<div></div>';
+  for (let h=0;h<24;h++) html += '<div class="hh">'+String(h).padStart(2,'0')+'</div>';
+  DIAS.forEach((d,i)=>{
+    html += '<div class="hd">'+d+'</div>';
+    for (let h=0;h<24;h++){
+      const v = m[i][h];
+      html += '<div class="cell" style="background:'+color(v)+'" title="'+d+' '+String(h).padStart(2,'0')+':00 — '+v+' solicitud'+(v===1?'':'es')+'"></div>';
+    }
+  });
+  document.getElementById('heat').innerHTML = html;
+
+  document.getElementById('escalaHeat').innerHTML =
+    '<span>Menos</span>' + pasos.map(p=>'<i class="step" style="background:'+css(p)+'"></i>').join('') +
+    '<span>Más (máximo '+max+' solicitudes en una hora)</span>';
+
+  const filas = [];
+  DIAS.forEach((d,i)=>{
+    const tot = m[i].reduce((a,b)=>a+b,0);
+    if (!tot) return;
+    let pico = 0; m[i].forEach((v,h)=>{ if (v>m[i][pico]) pico=h; });
+    filas.push([d, fmt(tot), String(pico).padStart(2,'0')+':00', fmt(m[i][pico])]);
+  });
+  document.getElementById('tblHeat').innerHTML = tablaHTML(
+    ['Día','Solicitudes','Hora pico','Solicitudes en la hora pico'], filas);
+}
+
+/* ---------- Comparativo por planta ---------- */
+let compFilas = [];
+function renderComparativo(etiqueta){
+  const agr = filas => filas.reduce((m,r)=>{
+    const k = String(r[C.PLANTA]||'—').trim()||'—';
+    if(!m[k]) m[k]={n:0,taxis:0,aut:0};
+    m[k].n++; m[k].taxis+=r._taxis; if(r._status==='Autorizado') m[k].aut++;
+    return m;
+  },{});
+  const A = agr(VISTA), P = agr(PREVIO);
+  const llaves = [...new Set([...Object.keys(A), ...Object.keys(P)])];
+
+  compFilas = llaves.map(k=>{
+    const a = A[k]||{n:0,taxis:0,aut:0}, p = P[k]||{n:0,taxis:0,aut:0};
+    return {planta:k, nA:a.n, nP:p.n, d:a.n-p.n, tA:a.taxis, tP:p.taxis,
+            pct: a.n ? a.aut/a.n*100 : null};
+  }).sort((x,y)=>y.nA-x.nA || y.d-x.d);
+
+  const cel = d => d===0 ? '<td>—</td>'
+    : '<td class="'+(d>0?'num-neg':'num-pos')+'">'+(d>0?'▲ +':'▼ ')+d+'</td>';
+
+  document.getElementById('tblComparativo').innerHTML =
+    '<table><thead><tr><th>Planta</th><th>Solicitudes</th><th>'+esc(etiqueta.charAt(0).toUpperCase()+etiqueta.slice(1))+
+    '</th><th>Cambio</th><th>Taxis</th><th>Taxis antes</th><th>% autorización</th></tr></thead><tbody>'
+    + compFilas.map(f=>'<tr><td>'+esc(f.planta)+'</td><td>'+fmt(f.nA)+'</td><td>'+fmt(f.nP)+'</td>'
+      + cel(f.d) + '<td>'+fmt(f.tA)+'</td><td>'+fmt(f.tP)+'</td><td>'
+      + (f.pct===null?'—':fmt1(f.pct)+'%')+'</td></tr>').join('')
+    + '</tbody></table>'
+    + '<div class="sub" style="margin:10px 0 0">Más solicitudes que el periodo anterior se marca en rojo: para taxis extra, crecer es el síntoma, no la meta.</div>';
+}
+
+/* ---------- Tops ---------- */
+function renderTop(){
+  const top = (campo, destino, etiqueta) => {
+    const acc = {};
+    VISTA.forEach(r=>{
+      const k = String(r[campo]||'').trim(); if(!k) return;
+      if(!acc[k]) acc[k]={n:0,taxis:0};
+      acc[k].n++; acc[k].taxis+=r._taxis;
+    });
+    const orden = Object.entries(acc).sort((a,b)=>b[1].n-a[1].n).slice(0,10);
+    document.getElementById(destino).innerHTML = orden.length
+      ? '<table><thead><tr><th>'+etiqueta+'</th><th>Solicitudes</th><th>Taxis</th></tr></thead><tbody>'
+        + orden.map(([k,v])=>'<tr><td>'+esc(k)+'</td><td>'+fmt(v.n)+'</td><td>'+fmt(v.taxis)+'</td></tr>').join('')
+        + '</tbody></table>'
+      : '<div class="vacio">Sin datos en el periodo.</div>';
+  };
+  top(C.INPLANT, 'tblInplants', 'Inplant');
+  top(C.RUTA, 'tblRutas', 'Ruta');
+}
+
+/* ---------- Detalle ---------- */
+function renderDetalle(){
+  const orden = VISTA.slice().sort((a,b)=>(b._fCap||b._fSol)-(a._fCap||a._fSol));
+  const lista = detalleCompleto ? orden : orden.slice(0,15);
+  document.getElementById('subDetalle').textContent =
+    detalleCompleto ? fmt(orden.length)+' solicitudes del periodo'
+                    : 'Las '+lista.length+' más recientes de '+fmt(orden.length);
+  document.getElementById('btnMasDetalle').textContent = detalleCompleto ? 'Ver sólo las recientes' : 'Ver todas';
+
+  const chip = s => s==='Autorizado' ? '<span class="chip-st ok">✓ Autorizado</span>'
+                : s==='Rechazado' ? '<span class="chip-st re">✕ Rechazado</span>'
+                : '<span class="chip-st pe">● Pendiente</span>';
+
+  document.getElementById('tblDetalle').innerHTML = lista.length
+    ? '<table><thead><tr><th>Folio</th><th>Status</th><th>Fecha</th><th>Planta</th><th>Tipo</th>'
+      + '<th>Ruta</th><th>Taxis</th><th>Operador</th><th>Solicita</th><th>Autoriza</th></tr></thead><tbody>'
+      + lista.map(r=>'<tr>'
+        + '<td>'+esc(r[C.FOLIO]||'—')+'</td>'
+        + '<td>'+chip(r._status)+'</td>'
+        + '<td>'+(campoFecha(r)?campoFecha(r).toLocaleDateString('es-MX'):'—')+'</td>'
+        + '<td>'+esc(r[C.PLANTA]||'—')+'</td>'
+        + '<td>'+esc(r[C.TIPO]||'—')+'</td>'
+        + '<td>'+esc(r[C.RUTA]||'—')+'</td>'
+        + '<td>'+fmt(r._taxis)+'</td>'
+        + '<td>'+esc(r[C.OPERADOR]||'—')+'</td>'
+        + '<td>'+esc(r[C.INPLANT]||'—')+'</td>'
+        + '<td>'+esc(r[C.GERENTE]||'—')+'</td>'
+        + '</tr>').join('')
+      + '</tbody></table>'
+    : '<div class="vacio">No hay solicitudes con los filtros actuales.</div>';
+}
+
+/* ============================================================
+   EXPORTAR
+   ============================================================ */
+function descargarCSV(nombre, cols, filas){
+  const q = v => '"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const csv = '﻿' + [cols.map(q).join(','), ...filas.map(f=>f.map(q).join(','))].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8;'}));
+  a.download = nombre;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+/* ============================================================
+   EVENTOS
+   ============================================================ */
+['fPeriodo','fPlanta','fTipo','fStatus','fInplant','fBase'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=>{
+    if (id==='fPeriodo' && document.getElementById('fPeriodo').value==='custom') return;
+    render();
+  });
+});
+['fDesde','fHasta'].forEach(id=>{
+  document.getElementById(id).addEventListener('change', ()=>{
+    document.getElementById('fPeriodo').value = 'custom';
+    render();
+  });
+});
+document.getElementById('btnRecargar').addEventListener('click', cargar);
+document.getElementById('btnMasDetalle').addEventListener('click', ()=>{ detalleCompleto=!detalleCompleto; renderDetalle(); });
+
+document.querySelectorAll('[data-tabla]').forEach(b=>{
+  b.addEventListener('click', ()=>{
+    const t = document.getElementById(b.dataset.tabla);
+    t.classList.toggle('on');
+    b.textContent = t.classList.contains('on') ? 'Ver gráfica' : 'Ver tabla';
+  });
+});
+
+document.getElementById('btnCsv').addEventListener('click', ()=>{
+  descargarCSV('solicitudes_taxis.csv',
+    ['Folio','Status','Fecha de solicitud','Fecha de captura','Planta','Tipo','Motivo','Ruta',
+     'Taxis locales','Taxis foraneos','Hora inicio','Hora llegada','Operador','Usuarios','Inplant','Autoriza','Fecha autorizacion'],
+    VISTA.map(r=>[r[C.FOLIO], r._status, r[C.FECHA], r[C.MARCA], r[C.PLANTA], r[C.TIPO], r[C.MOTIVO],
+      r[C.RUTA], r._loc, r._for, r[C.HINI], r[C.HFIN], r[C.OPERADOR], r[C.USUARIOS], r[C.INPLANT],
+      r[C.GERENTE], r[C.FECHA_AUT]]));
+});
+document.getElementById('btnCsvComp').addEventListener('click', ()=>{
+  descargarCSV('comparativo_plantas.csv',
+    ['Planta','Solicitudes periodo','Solicitudes periodo anterior','Cambio','Taxis','Taxis anterior','% autorizacion'],
+    compFilas.map(f=>[f.planta, f.nA, f.nP, f.d, f.tA, f.tP, f.pct===null?'':fmt1(f.pct)]));
+});
+
+/* Repinta las gráficas si cambia el tema del sistema */
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', ()=>{ if (TODOS.length) render(); });
+
+cargar();
+</script>
+</body>
+</html>
