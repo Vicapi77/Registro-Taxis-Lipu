@@ -190,6 +190,11 @@
       </div>
 
       <div class="field">
+        <label>Proveedor <span class="req">*</span></label>
+        <select id="f_proveedor" required><option value="">Selecciona…</option></select>
+      </div>
+
+      <div class="field">
         <label>Ruta <span class="req">*</span></label>
         <input type="text" id="f_ruta" required>
       </div>
@@ -272,19 +277,19 @@ const OPCIONES_PLANTA = [
   'CAMIONES','MOTORES NORTE','EXTENSION','VAN','MOTORES SUR','ISRINGHAUSEN',
   'BORGWARNER RAMOS','SABRITAS SALTILLO','METALSA','DEACERO PLANTA SALTILLO',
   'ALPHABET','HOLCIM','CINSA','BOCAR','DRAXTON SALTILLO','MIXING','SANTA ANITA',
-  'HI-LEX','OMNISOURCE','MONTE BLANCO','FHERER','LAZ BOY'
+  'HI-LEX','OMNISOURCE','MONTE BLANCO','FHERER','LAZ BOY','NYX'
 ];
 const OPCIONES_TIPO = ['Conciliacion','Cargo Operador','Cargo Lipu','Falla Mecanica'];
 // Tipos que no requieren autorización (el status real lo decide el Apps Script)
 const TIPOS_AUTO = ['Conciliacion'];
+const OPCIONES_PROVEEDOR = ['Adriana','Luis'];
 const OPCIONES_INPLANT = [
   'Ana Karen Aguilera','Estefanía Cuellar','Cyndi Rodriguez','Manuel Hernandez',
   'Adrian Morales','Sharon de la Rosa','Kelly Luna','Melissa Rodriguez',
   'Selena Rodriguez','Daniela Valdes','Arisbet Mendoza','Michell Lopez',
   'Aby Carrizalez','Mayte Dávila','Alejandra Aradillas','Aby Coprpus',
   'Alejandra Cortez','Lluvia Hernandez','Ely Hernández','Alexis Lopez',
-  'Nallely Cepeda','Verlinda Gatica','Estefanía Galán','Alejandro Cardona',
-  'Hilda Reyes','Mayela Beltrán'
+  'Nallely Cepeda','Verlinda Gatica','Estefanía Galán','Adilene Juarez'
 ];
 
 /* ============ ESTADO ============ */
@@ -308,6 +313,7 @@ document.getElementById('f_tipo').addEventListener('change', function(){
   document.getElementById('avisoAuto').style.display = auto ? 'block' : 'none';
 });
 poblarSelect('f_inplant', OPCIONES_INPLANT);
+poblarSelect('f_proveedor', OPCIONES_PROVEEDOR);
 
 if (!CONFIG.API_URL || CONFIG.API_URL.includes('PEGA_AQUI')){
   document.getElementById('configWarning').style.display = 'block';
@@ -355,6 +361,7 @@ function leerFormulario(){
     'Motivo de solicitud': document.getElementById('f_motivo').value.trim(),
     'Cantidad de taxis locales': document.getElementById('f_locales').value,
     'Cantidad de taxis foraneos': document.getElementById('f_foraneos').value,
+    'Proveedor': document.getElementById('f_proveedor').value,
     'Ruta': document.getElementById('f_ruta').value.trim(),
     'Hora de Inicio': document.getElementById('f_horaInicio').value,
     'Hora de Llegada': document.getElementById('f_horaLlegada').value,
@@ -366,7 +373,7 @@ function leerFormulario(){
 }
 
 function validar(data){
-  const req = ['PLANTA','Tipo de solicitud','Motivo de solicitud','Ruta','Hora de Inicio',
+  const req = ['PLANTA','Tipo de solicitud','Motivo de solicitud','Proveedor','Ruta','Hora de Inicio',
                'Hora de Llegada','Fecha de solicitud','Operador','Inplant que solicita'];
   return req.every(k => String(data[k]||'').trim() !== '');
 }
@@ -495,6 +502,7 @@ function renderLista(){
         <span class="sub">
           ${escapeHtml(r['Fecha de solicitud']||'—')} · ${escapeHtml(r['Hora de Inicio']||'—')}–${escapeHtml(r['Hora de Llegada']||'—')}<br>
           Ruta: ${escapeHtml(r['Ruta']||'—')} · Operador: ${escapeHtml(r['Operador']||'—')}<br>
+          ${r['Proveedor'] ? 'Proveedor: '+escapeHtml(r['Proveedor'])+'<br>' : ''}
           Solicita: ${escapeHtml(r['Inplant que solicita']||'—')}
           ${r[CAMPO_GERENTE] ? ' · Autoriza: '+escapeHtml(r[CAMPO_GERENTE]) : ''}
         </span>
@@ -544,6 +552,7 @@ function generarImagenComprobante(data){
     ['Motivo de solicitud','Motivo de solicitud'],
     ['Cantidad de taxis locales','Taxis locales'],
     ['Cantidad de taxis foraneos','Taxis foráneos'],
+    ['Proveedor','Proveedor'],
     ['Ruta','Ruta'],
     ['Hora de Inicio','Hora de inicio'],
     ['Hora de Llegada','Hora de llegada'],
